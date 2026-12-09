@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07303f">
+<title>Gelaê</title>
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script>try { if (localStorage.getItem('gelae_tema') === 'escuro') document.documentElement.dataset.tema = 'escuro'; } catch (e) {}</script>
+<link rel="manifest" href="manifest.json">
+</head>
+<body class="fora">
+<div id="entrada" class="entrada"></div>
+
+<div class="app" id="app" hidden>
+  <aside class="menu">
+    <a class="marca" href="#/" aria-label="Gelaê Cidade Alta: início"><img src="logo-negativo.svg" alt="Gelaê Cidade Alta" height="40"></a>
+    <nav id="nav" aria-label="Menu"></nav>
+    <div class="menu-pe">
+      <a class="caixa-status" id="caixaStatus" href="#/caixa"></a>
+      <div class="pe-linha"><button class="tema" type="button" id="btUsuario" title="Trocar de usuário ou de senha"></button>
+      <button class="tema so-icone" type="button" id="btTema"></button></div>
+    </div>
+  </aside>
+  <main id="conteudo" tabindex="-1"></main>
+</div>
+
+<div id="barraConta"></div>
+<div id="modais"></div>
+<div id="avisos" aria-live="polite"></div>
+<iframe id="impressao" title="impressão" tabindex="-1"></iframe>
+<script src="ponte.js"></script>
+<script src="base.js"></script>
+<script src="vendas.js"></script>
+<script src="cadastros.js"></script>
+<script src="financeiro.js"></script>
+<script src="ajustes.js"></script>
+</body>
+</html>
