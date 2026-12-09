@@ -34,6 +34,10 @@ def main(saida):
     pagina = ler("web", "index.html")
     assert '<script src="base.js"></script>' in pagina and "</head>" in pagina
     pagina = pagina.replace("</head>", '<link rel="manifest" href="manifest.json">\n'
+                            '<link rel="apple-touch-icon" href="icone-192.png">\n'
+                            '<meta name="apple-mobile-web-app-capable" content="yes">\n'
+                            '<meta name="mobile-web-app-capable" content="yes">\n'
+                            '<meta name="apple-mobile-web-app-title" content="Gelaê">\n'
                             '</head>')
     pagina = pagina.replace('<script src="base.js"></script>',
                             '<script src="ponte.js"></script>\n<script src="base.js"></script>')
