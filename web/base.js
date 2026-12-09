@@ -254,7 +254,7 @@ function mostrarEntrada(sessao) {
   el.hidden = false;
   const desenhar = s => {
     estado.versao = s.versao; estado.loja = s.loja;
-    const topo = `<img src="/icone.svg" alt="" width="64" height="64"><h1>${esc(s.loja || 'Gelaê')}</h1>`;
+    const topo = `<img src="icone.svg" alt="" width="64" height="64"><h1>${esc(s.loja || 'Gelaê')}</h1>`;
     if (s.primeiro_acesso) {
       el.innerHTML = `<form class="entrada-cartao" id="paForm">${topo}
         <p>Bem-vindo. Antes de começar, crie a conta do <b>dono</b>. É ela que vê o lucro, muda preço e cadastra os funcionários.</p>

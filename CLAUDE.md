@@ -41,6 +41,7 @@ venda fechada e não mostrava lucro. Dono do projeto: Thiago (amigo do dono da d
 | `web/financeiro.js` | caixa, contas e despesas, preços, lucro |
 | `web/ajustes.js` | ajustes, usuários, cópia de segurança, registro; chama `iniciar()` |
 | `web/style.css` | identidade visual (cores e medidas em variáveis no topo; tema escuro em `data-tema`) |
+| `tablet/` | versão de teste para tablet: `gerar.py` monta o site (ramo `gh-pages`); `ponte.js` + `ponte.py` rodam o mesmo `gelae/` no navegador pelo Pyodide. Arquivos da tela usam caminho relativo (`icone.svg`, não `/icone.svg`) por causa disso |
 | `tests/` | testes; rodar `python -m unittest discover -s tests` |
 
 ## Regras que não se quebram

@@ -47,6 +47,13 @@ Atualizar = instalar a versão nova por cima. Os dados ficam em `%LOCALAPPDATA%\
 - **Contas e despesas**: contas a pagar com vencimento.
 - **Ajustes > Registro**: quem cancelou, deu desconto ou mexeu em preço e estoque.
 
+## Testar no tablet ou no celular
+O programa do depósito é o `.exe` (Windows). Para conhecer e testar as telas num tablet ou celular, abra
+https://thcruz92-eng.github.io/Gela-/ no Chrome e escolha **Adicionar à tela inicial**. É o mesmo programa rodando
+dentro do navegador; os dados ficam só naquele aparelho e não saem no cupom da térmica. Serve para teste, não para a loja.
+
+Para atualizar essa versão: `python tablet/gerar.py <pasta>` e enviar a pasta para o ramo `gh-pages`.
+
 ## Desenvolver
 Python 3.10+ sem dependências.
 ```
