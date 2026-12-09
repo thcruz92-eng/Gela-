@@ -2,7 +2,7 @@
 ; Instala só para o usuário (não pede senha de administrador) e não apaga os dados ao desinstalar.
 
 #ifndef Versao
-  #define Versao "0.1.0"
+  #define Versao "1.0.0"
 #endif
 
 [Setup]

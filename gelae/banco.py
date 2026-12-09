@@ -47,6 +47,23 @@ CONFIG_PADRAO = {
     "taxa_debito": "1.5",
     "taxa_credito": "3.5",
     "taxa_fiado": "0",
+    "taxa_canal": "0",
+    # Regras da venda.
+    "desconto_max_funcionario": "5",      # % máximo de desconto que o funcionário pode dar
+    "fechamento_cego": "1",               # funcionário conta a gaveta sem ver o valor esperado
+    "bloquear_sem_estoque": "0",          # 1 = não deixa vender produto com estoque zerado
+    "mesas": "10",                        # atalhos "Mesa 1..N" na nova comanda
+    # Formação de preço (tela Preços).
+    "venda_mensal_esperada": "0",         # em centavos; 0 = usa o vendido nos últimos 30 dias
+    "variaveis_pct": "0",                 # imposto, comissão, sacola (% da venda)
+    "taxa_media_pct": "1.5",              # média das taxas de pagamento (% da venda)
+    "margem_varejo": "20",
+    "margem_atacado": "10",
+    "arredondar": "10",                   # centavos: o preço sugerido sobe até o múltiplo
+    # Outros.
+    "chave_pix": "",
+    "pasta_copia": "",                    # segunda cópia de segurança (pen drive, outra unidade)
+    "validade_alerta_dias": "30",
 }
 
 # Cada item é uma versão do banco. Nunca alterar um item já publicado: acrescentar outro no fim.
@@ -212,6 +229,168 @@ MIGRACOES = [
             FROM vendas v
         ) x;
     """,
+    """
+    CREATE TABLE usuarios (
+        id INTEGER PRIMARY KEY,
+        nome TEXT NOT NULL,
+        usuario TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        senha TEXT NOT NULL,
+        perfil TEXT NOT NULL DEFAULT 'funcionario',
+        ativo INTEGER NOT NULL DEFAULT 1,
+        criado_em TEXT NOT NULL
+    );
+
+    -- Trilha do que foi feito e por quem (cancelamento, desconto, pagamento desfeito, preço alterado...).
+    CREATE TABLE registro (
+        id INTEGER PRIMARY KEY,
+        data TEXT NOT NULL,
+        usuario_id INTEGER,
+        usuario TEXT,
+        acao TEXT NOT NULL,
+        detalhe TEXT,
+        venda_id INTEGER
+    );
+    CREATE INDEX ix_registro_data ON registro(data);
+
+    CREATE TABLE bairros (
+        id INTEGER PRIMARY KEY,
+        nome TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        taxa INTEGER NOT NULL DEFAULT 0,
+        ativo INTEGER NOT NULL DEFAULT 1
+    );
+
+    CREATE TABLE clientes (
+        id INTEGER PRIMARY KEY,
+        nome TEXT NOT NULL,
+        telefone TEXT,
+        endereco TEXT,
+        bairro_id INTEGER REFERENCES bairros(id),
+        limite_fiado INTEGER NOT NULL DEFAULT 0,
+        observacao TEXT,
+        ativo INTEGER NOT NULL DEFAULT 1,
+        criado_em TEXT NOT NULL
+    );
+
+    -- Cliente pagando o que devia no fiado. Entra no caixa do dia em que pagou.
+    CREATE TABLE recebimentos_fiado (
+        id INTEGER PRIMARY KEY,
+        cliente_id INTEGER NOT NULL REFERENCES clientes(id),
+        caixa_id INTEGER REFERENCES caixas(id),
+        data TEXT NOT NULL,
+        forma TEXT NOT NULL,
+        valor INTEGER NOT NULL,
+        taxa INTEGER NOT NULL DEFAULT 0,
+        usuario_id INTEGER,
+        estornado INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX ix_recfiado_cliente ON recebimentos_fiado(cliente_id);
+
+    -- Cascos, engradados e garrafões emprestados. quantidade > 0: saiu com o cliente; < 0: voltou.
+    CREATE TABLE vasilhames (
+        id INTEGER PRIMARY KEY,
+        nome TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        valor INTEGER NOT NULL DEFAULT 0,
+        ativo INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE TABLE vasilhame_movimentos (
+        id INTEGER PRIMARY KEY,
+        data TEXT NOT NULL,
+        cliente_id INTEGER NOT NULL REFERENCES clientes(id),
+        vasilhame_id INTEGER NOT NULL REFERENCES vasilhames(id),
+        quantidade REAL NOT NULL,
+        venda_id INTEGER,
+        usuario_id INTEGER,
+        observacao TEXT
+    );
+    CREATE INDEX ix_vasmov_cliente ON vasilhame_movimentos(cliente_id);
+
+    -- Canais de venda por aplicativo (iFood, Zé Delivery). comissao e ajuste em %.
+    CREATE TABLE canais (
+        id INTEGER PRIMARY KEY,
+        nome TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        comissao REAL NOT NULL DEFAULT 0,
+        ajuste REAL NOT NULL DEFAULT 0,
+        ativo INTEGER NOT NULL DEFAULT 1
+    );
+
+    -- Boletos e contas com vencimento. categoria vazia = compra de mercadoria (não vira despesa).
+    CREATE TABLE contas_pagar (
+        id INTEGER PRIMARY KEY,
+        descricao TEXT NOT NULL,
+        fornecedor TEXT,
+        categoria TEXT,
+        vencimento TEXT NOT NULL,
+        valor INTEGER NOT NULL,
+        compra_id INTEGER REFERENCES compras(id),
+        paga_em TEXT,
+        despesa_id INTEGER,
+        criado_em TEXT NOT NULL
+    );
+    CREATE INDEX ix_contas_venc ON contas_pagar(vencimento);
+
+    ALTER TABLE produtos ADD COLUMN vasilhame_id INTEGER REFERENCES vasilhames(id);
+    ALTER TABLE produtos ADD COLUMN margem REAL;
+    ALTER TABLE categorias ADD COLUMN margem REAL;
+
+    ALTER TABLE vendas ADD COLUMN usuario_id INTEGER;
+    ALTER TABLE vendas ADD COLUMN cliente_id INTEGER REFERENCES clientes(id);
+    ALTER TABLE vendas ADD COLUMN canal_id INTEGER REFERENCES canais(id);
+    ALTER TABLE vendas ADD COLUMN endereco TEXT;
+    ALTER TABLE vendas ADD COLUMN bairro_id INTEGER REFERENCES bairros(id);
+    ALTER TABLE vendas ADD COLUMN entrega_status TEXT;
+    ALTER TABLE vendas ADD COLUMN entregador TEXT;
+    ALTER TABLE vendas ADD COLUMN cancelada_em TEXT;
+    ALTER TABLE vendas ADD COLUMN cancelada_por INTEGER;
+
+    ALTER TABLE pagamentos ADD COLUMN usuario_id INTEGER;
+    ALTER TABLE pagamentos ADD COLUMN cliente_id INTEGER REFERENCES clientes(id);
+    ALTER TABLE pagamentos ADD COLUMN estornado_em TEXT;
+    ALTER TABLE pagamentos ADD COLUMN estornado_por INTEGER;
+    ALTER TABLE pagamentos ADD COLUMN devolvido INTEGER NOT NULL DEFAULT 0;
+
+    ALTER TABLE caixas ADD COLUMN aberto_por INTEGER;
+    ALTER TABLE caixas ADD COLUMN fechado_por INTEGER;
+    ALTER TABLE caixa_movimentos ADD COLUMN usuario_id INTEGER;
+    ALTER TABLE caixa_movimentos ADD COLUMN forma TEXT;
+    ALTER TABLE movimentos ADD COLUMN usuario_id INTEGER;
+    ALTER TABLE despesas ADD COLUMN usuario_id INTEGER;
+    ALTER TABLE compras ADD COLUMN usuario_id INTEGER;
+    ALTER TABLE compra_itens ADD COLUMN validade TEXT;
+
+    -- Custo fixo com vigência: mudar o aluguel hoje não mexe no lucro dos meses passados.
+    ALTER TABLE custos_fixos ADD COLUMN desde TEXT;
+    ALTER TABLE custos_fixos ADD COLUMN ate TEXT;
+
+    -- Fiado antigo (só o nome escrito) vira cliente cadastrado.
+    INSERT INTO clientes (nome, criado_em)
+        SELECT TRIM(cliente), MIN(data) FROM pagamentos
+        WHERE forma = 'fiado' AND TRIM(COALESCE(cliente, '')) != ''
+        GROUP BY LOWER(TRIM(cliente));
+    UPDATE pagamentos SET cliente_id = (SELECT c.id FROM clientes c
+                                        WHERE LOWER(c.nome) = LOWER(TRIM(pagamentos.cliente)))
+        WHERE forma = 'fiado';
+
+    DROP VIEW v_vendas;
+    DROP VIEW v_itens;
+    CREATE VIEW v_itens AS
+        SELECT i.*,
+               CAST(ROUND(i.quantidade * i.preco_unit) AS INTEGER) AS total,
+               CAST(ROUND(i.quantidade * i.custo_unit) AS INTEGER) AS custo_total
+        FROM venda_itens i;
+    CREATE VIEW v_vendas AS
+        SELECT x.*,
+               x.subtotal - x.desconto + x.acrescimo AS total,
+               x.subtotal - x.desconto + x.acrescimo - x.pago AS restante
+        FROM (
+            SELECT v.*,
+                   COALESCE((SELECT SUM(total) FROM v_itens i WHERE i.venda_id = v.id), 0) AS subtotal,
+                   COALESCE((SELECT SUM(custo_total) FROM v_itens i WHERE i.venda_id = v.id), 0) AS custo,
+                   COALESCE((SELECT SUM(quantidade) FROM venda_itens i WHERE i.venda_id = v.id), 0) AS qtd_itens,
+                   COALESCE((SELECT SUM(valor) FROM pagamentos p
+                             WHERE p.venda_id = v.id AND p.estornado = 0), 0) AS pago
+            FROM vendas v
+        ) x;
+    """,
 ]
 
 
@@ -291,6 +470,13 @@ class Banco:
         for antiga in copias[: max(0, len(copias) + 1 - manter)]:
             with contextlib.suppress(OSError):
                 os.remove(os.path.join(pasta, antiga))
+        return nome
+
+    def copiar_para_pasta(self, pasta):
+        """Cópia avulsa numa pasta escolhida (pen drive, outra unidade). Devolve o caminho."""
+        os.makedirs(pasta, exist_ok=True)
+        nome = os.path.join(pasta, "gelae-" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S") + ".db")
+        self.copiar_para(nome)
         return nome
 
     def fechar(self):

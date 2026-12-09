@@ -37,10 +37,17 @@ def cupom_venda(db, vid):
     aberta = v["status"] == "aberta"
     titulo = "CONFERÊNCIA DE CONTA" if aberta else ("VENDA CANCELADA" if v["status"] == "cancelada"
                                                      else "CUPOM NÃO FISCAL")
+    tipos = {"comanda": "Comanda", "entrega": "Entrega", "balcao": "Venda"}
     p = [f'<div class="c b">{titulo}</div>',
-         f'<div class="l"><span>{"Comanda" if v["tipo"] == "comanda" else "Venda"}: {html.escape(v["nome"])}</span>'
+         f'<div class="l"><span>{tipos.get(v["tipo"], "Venda")}: {html.escape(v["nome"])}</span>'
          f'<span>Nº {v["id"]}</span></div>',
-         f'<div>{_data(v["fechada_em"] or v["aberta_em"])}</div><hr>']
+         f'<div>{_data(v["fechada_em"] or v["aberta_em"])}'
+         + (f' · {html.escape(v["atendente"])}' if v.get("atendente") else "") + "</div>"]
+    if v.get("canal"):
+        p.append(f'<div>Pedido {html.escape(v["canal"])}</div>')
+    if v["tipo"] == "entrega":
+        p.append(_bloco_entrega(v))
+    p.append("<hr>")
     for i in v["itens"]:
         p.append(f'<div class="item"><div>{html.escape(i["descricao"])}</div>'
                  f'<div class="l"><span>{_qtd(i["quantidade"])} x {_brl(i["preco_unit"])}</span>'
@@ -56,7 +63,7 @@ def cupom_venda(db, vid):
     if pagos:
         p.append("<hr>")
         for x in pagos:
-            nome = api.FORMAS.get(x["forma"], x["forma"])
+            nome = (v.get("canal") if x["forma"] == "canal" else None) or api.FORMAS.get(x["forma"], x["forma"])
             if x["cliente"]:
                 nome += " - " + html.escape(x["cliente"])
             p.append(f'<div class="l"><span>{nome}</span><span>{_brl(x["valor"])}</span></div>')
@@ -64,9 +71,54 @@ def cupom_venda(db, vid):
             p.append(f'<div class="l"><span>Troco</span><span>{_brl(v["troco"])}</span></div>')
     if aberta and v["restante"] > 0 and v["pago"]:
         p.append(f'<div class="l b"><span>Falta pagar</span><span>{_brl(v["restante"])}</span></div>')
+    if aberta and v["restante"] > 0 and config.get("chave_pix"):
+        p.append(f'<hr><div class="c">Pix: <span class="b">{html.escape(config["chave_pix"])}</span></div>')
+    if v.get("cascos_anotados"):
+        p.append(f'<hr><div>Cascos emprestados nesta venda: {_qtd(v["cascos_anotados"])}</div>')
     if config.get("mensagem_cupom"):
         p.append(f'<hr><div class="c">{html.escape(config["mensagem_cupom"])}</div>')
     return _pagina(config, "".join(p), f"Venda {vid}")
+
+
+def _bloco_entrega(v):
+    linhas = []
+    if v.get("cliente"):
+        linhas.append(f'<div class="b">{html.escape(v["cliente"])}'
+                      + (f' · {html.escape(v["cliente_telefone"])}' if v.get("cliente_telefone") else "") + "</div>")
+    if v.get("endereco"):
+        linhas.append(f'<div class="b">{html.escape(v["endereco"])}</div>')
+    if v.get("bairro"):
+        linhas.append(f'<div>Bairro: {html.escape(v["bairro"])}</div>')
+    if v.get("entregador"):
+        linhas.append(f'<div>Entregador: {html.escape(v["entregador"])}</div>')
+    if v.get("observacao"):
+        linhas.append(f'<div>Obs.: {html.escape(v["observacao"])}</div>')
+    return "".join(linhas)
+
+
+def cupom_entrega(db, vid):
+    """Via do entregador: endereço em destaque, itens para conferir e quanto cobrar na porta."""
+    config = api.obter_config(db)
+    v = api.obter_venda(db, vid)
+    p = ['<div class="c b g">ENTREGA</div>',
+         f'<div class="l"><span>{html.escape(v["nome"])}</span><span>Nº {v["id"]}</span></div>',
+         f'<div>{_data(v["aberta_em"])}</div><hr>', '<div class="g">' + _bloco_entrega(v) + "</div><hr>"]
+    for i in v["itens"]:
+        p.append(f'<div class="l item"><span>{_qtd(i["quantidade"])} x {html.escape(i["descricao"])}</span>'
+                 f'<span>{_brl(i["total"])}</span></div>')
+    p.append("<hr>")
+    if v["acrescimo"]:
+        p.append(f'<div class="l"><span>Taxa de entrega</span><span>{_brl(v["acrescimo"])}</span></div>')
+    p.append(f'<div class="l b"><span>TOTAL</span><span>{_brl(v["total"])}</span></div>')
+    if v["status"] == "aberta" and v["restante"] > 0:
+        p.append(f'<div class="l b g"><span>COBRAR NA PORTA</span><span>{_brl(v["restante"])}</span></div>')
+        if config.get("chave_pix"):
+            p.append(f'<div class="c">Pix: <span class="b">{html.escape(config["chave_pix"])}</span></div>')
+    else:
+        p.append('<div class="c b g">JÁ ESTÁ PAGO</div>')
+    if v.get("retornaveis"):
+        p.append(f'<hr><div class="b">Trazer de volta {_qtd(v["retornaveis"])} casco(s).</div>')
+    return _pagina(config, "".join(p), f"Entrega {vid}")
 
 
 def cupom_caixa(db, cid):
@@ -76,15 +128,31 @@ def cupom_caixa(db, cid):
          f'<div>Aberto: {_data(c["aberto_em"])}</div>',
          f'<div>Fechado: {_data(c["fechado_em"]) if c["fechado_em"] else "em aberto"}</div><hr>',
          f'<div class="l"><span>Vendas</span><span>{c["vendas"]}</span></div>']
-    for forma, nome in api.FORMAS.items():
+    if c.get("aberto_por_nome") or c.get("fechado_por_nome"):
+        p.append(f'<div>Abriu: {html.escape(c.get("aberto_por_nome") or "-")} · '
+                 f'Fechou: {html.escape(c.get("fechado_por_nome") or "-")}</div>')
+    for forma in api.FORMAS_CAIXA:
         if c["formas"][forma]["valor"]:
-            p.append(f'<div class="l"><span>{nome}</span><span>{_brl(c["formas"][forma]["valor"])}</span></div>')
-    p.append(f'<div class="l b"><span>Total recebido</span><span>{_brl(c["total_recebido"])}</span></div><hr>')
-    p.append('<div class="b">Dinheiro na gaveta</div>')
+            p.append(f'<div class="l"><span>{api.FORMAS[forma]}</span>'
+                     f'<span>{_brl(c["formas"][forma]["valor"])}</span></div>')
+    if c["fiado_recebido_total"]:
+        p.append(f'<div class="l"><span>Fiado antigo recebido</span><span>{_brl(c["fiado_recebido_total"])}</span></div>')
+    p.append(f'<div class="l b"><span>Total recebido</span><span>{_brl(c["total_recebido"])}</span></div>')
+    if c["formas"]["fiado"]["valor"]:
+        p.append(f'<div class="l"><span>Vendido fiado (a receber)</span>'
+                 f'<span>{_brl(c["formas"]["fiado"]["valor"])}</span></div>')
+    if c["formas"]["canal"]["valor"]:
+        p.append(f'<div class="l"><span>Aplicativos (a receber)</span>'
+                 f'<span>{_brl(c["formas"]["canal"]["valor"])}</span></div>')
+    if c["desfeitos"]:
+        p.append(f'<div class="l"><span>Pagamentos desfeitos</span><span>{c["desfeitos"]}</span></div>')
+    p.append('<hr><div class="b">Dinheiro na gaveta</div>')
     for rotulo, valor, sinal in (("Troco inicial", c["valor_abertura"], ""),
                                  ("Recebido em dinheiro", c["formas"]["dinheiro"]["valor"], "+"),
-                                 ("Reforços", c["reforcos"], "+"), ("Sangrias", c["sangrias"], "-"),
-                                 ("Despesas pagas", c["despesas"], "-")):
+                                 ("Fiado recebido em dinheiro", c["fiado_recebido"]["dinheiro"], "+"),
+                                 ("Reforços", c["reforcos"], "+"), ("Retiradas", c["sangrias"], "-"),
+                                 ("Despesas pagas", c["despesas"], "-"),
+                                 ("Devoluções", c["devolucoes"].get("dinheiro", 0), "-")):
         if valor or rotulo == "Troco inicial":
             p.append(f'<div class="l"><span>{rotulo}</span><span>{sinal}{_brl(valor)}</span></div>')
     p.append(f'<div class="l b"><span>Esperado</span><span>{_brl(c["esperado_dinheiro"])}</span></div>')

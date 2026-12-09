@@ -146,6 +146,12 @@ class TestHttp(Base):
         self.srv = criar_servidor(self.db, 0)
         self.url = f"http://127.0.0.1:{self.srv.server_address[1]}"
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.cookie = None
+        req = urllib.request.Request(self.url + "/api/primeiro-acesso", method="POST",
+                                     data=json.dumps({"nome": "Dono", "usuario": "dono", "senha": "segredo1"}).encode())
+        req.add_header("X-Gelae", "1")
+        with urllib.request.urlopen(req) as r:
+            self.cookie = r.headers["Set-Cookie"].split(";")[0]
 
     def tearDown(self):
         self.srv.shutdown()
@@ -158,6 +164,8 @@ class TestHttp(Base):
         req.add_header("Content-Type", "application/json")
         if cabecalho:
             req.add_header("X-Gelae", "1")
+        if self.cookie:
+            req.add_header("Cookie", self.cookie)
         try:
             with urllib.request.urlopen(req) as r:
                 return r.status, r.read()

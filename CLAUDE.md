@@ -3,12 +3,19 @@
 Sistema de gestão da distribuidora de bebidas **Gelaê** (depósito na Cidade Alta). Substitui o Zesto, que só fazia
 venda fechada e não mostrava lucro. Dono do projeto: Thiago (amigo do dono da distribuidora). Fala-se português.
 
-## O que resolve
+## O que resolve (versão 1.0)
 - **Comanda aberta**: abre por mesa ou nome, vai lançando itens, recebe em partes (conta dividida), fecha quando quita.
-- **Lucro de verdade**: custo médio de cada produto, taxa da maquininha, despesas avulsas, custos fixos do mês
-  (proporcionais aos dias), perdas de estoque.
-- Venda por unidade ou **caixa fechada** (fardo), estoque, caixa (abertura, sangria, reforço, fechamento), cupom na
-  impressora térmica, cópia de segurança.
+  Venda no balcão, entrega por bairro com taxa, transferir itens entre comandas.
+- **Lucro de verdade**: custo médio de cada produto, taxa da maquininha, comissão dos aplicativos, despesas, custos
+  fixos do mês (proporcionais aos dias), perdas de estoque. Lucro por canal (balcão, iFood, Zé Delivery), por atendente,
+  por dia e por produto.
+- **Dono e funcionário**: o funcionário não vê custo nem lucro, fecha o caixa sem ver o esperado (fechamento cego),
+  tem desconto máximo e não cancela venda fechada. Tudo que importa fica no registro (`registro`).
+- **Fiado e cascos**: cliente com limite, extrato, cobrança pelo WhatsApp; casco emprestado e devolvido.
+- **Preços**: preço sugerido a partir do custo, dos custos da loja e da margem; ajuste por aplicativo para a venda de
+  lá sobrar o mesmo que a do balcão.
+- Venda por unidade ou **fardo**, estoque (entrada, ajuste, validade, lista de compras), caixa (gaveta, sangria,
+  reforço), contas a pagar, cupom na impressora térmica, cópia de segurança em segunda pasta (pen drive) e restauração.
 
 ## Como é feito
 - **Python só com a biblioteca padrão** (nada de pip na execução) + **SQLite** + tela em **HTML/CSS/JS puro** (sem build).
@@ -22,11 +29,19 @@ venda fechada e não mostrava lucro. Dono do projeto: Thiago (amigo do dono da d
 | Arquivo | Papel |
 |---|---|
 | `gelae/banco.py` | conexão, esquema e migrações (`MIGRACOES`), cópia de segurança |
-| `gelae/api.py` | todas as regras (produtos, estoque, vendas/comandas, caixa, despesas, lucro) |
+| `gelae/api.py` | regras de produtos, estoque, vendas/comandas, caixa, despesas e lucro |
+| `gelae/acesso.py` | usuários, senha, sessão, o que cada perfil pode, registro de ações |
+| `gelae/clientes.py` | clientes, fiado, cascos, entregas |
+| `gelae/gestao.py` | formação de preço, canais de aplicativo, contas a pagar, compras, validade |
 | `gelae/servidor.py` | rotas HTTP (`ROTAS`) e arquivos da tela |
 | `gelae/impressao.py` | cupons em HTML para 58/80 mm |
-| `web/app.js` | toda a tela (uma função por tela em `TELAS`) |
-| `tests/test_api.py` | testes; rodar `python -m unittest discover -s tests` |
+| `web/base.js` | utilidades, entrada (login), menu, janelas, tema claro/escuro, atalhos |
+| `web/vendas.js` | comandas, venda, receber, entregas, vendas feitas |
+| `web/cadastros.js` | produtos, estoque, clientes e fiado |
+| `web/financeiro.js` | caixa, contas e despesas, preços, lucro |
+| `web/ajustes.js` | ajustes, usuários, cópia de segurança, registro; chama `iniciar()` |
+| `web/style.css` | identidade visual (cores e medidas em variáveis no topo; tema escuro em `data-tema`) |
+| `tests/` | testes; rodar `python -m unittest discover -s tests` |
 
 ## Regras que não se quebram
 - **Dinheiro sempre em centavos (inteiro)**, no banco, na API e no JS. Converter só na exibição (`brl`) e na digitação (`lerReais`).
@@ -35,6 +50,9 @@ venda fechada e não mostrava lucro. Dono do projeto: Thiago (amigo do dono da d
 - Toda mudança de estoque passa por `_mover()` (atualiza o saldo e grava o movimento).
 - Escrita no banco dentro de `with db.transacao():`.
 - A API recusa POST/PUT/DELETE sem o cabeçalho `X-Gelae: 1` e qualquer Host que não seja 127.0.0.1/localhost.
+- **O que o funcionário não pode ver, a API não manda** (custo, lucro, valor esperado do caixa): esconder só na tela não vale.
+- Cada tela é uma função em `TELAS` (endereço `#/nome`); janela pelo `abrirModal`, nunca `alert/confirm/prompt`.
+- Palavras da tela: "gaveta" (dinheiro do caixa), "fardo" (caixa fechada de produto), "fiado", "casco".
 - Mensagens para o usuário em português simples (quem usa é o balconista, não um técnico).
 - Rodar os testes antes de cada commit; testar a tela rodando `python main.py --porta 8799 --dados <pasta-temporária>`.
 
@@ -46,17 +64,16 @@ Abrir http://127.0.0.1:8799/ no navegador.
 
 ## Publicar uma versão nova
 1. Subir `VERSAO` em `gelae/__init__.py`.
-2. Commit, `git tag v0.2.0`, `git push --tags`.
+2. Commit, `git tag v1.0.1` (o número da versão), `git push --tags`.
 3. O instalador aparece em Releases do GitHub. Instalar por cima no computador do depósito: os dados ficam.
 
-## Próximas fases (combinadas em 01/11/2026)
-Referência funcional: o "Manual do Gelaê" (app anterior, cujo código se perdeu) - https://claude.ai/artifact/JBoFkSb4vFGtbTmAhTvfjQ
-- Login de dono e funcionário (funcionário não vê custo/lucro, não cancela venda, desconto máximo).
-- Preço calculado: custo + custos fixos % + variáveis % + taxa embutida + margem (varejo/atacado), promoções, regra de horário.
-- Vasilhame (cascos com cliente) e entregas por bairro com taxa.
-- Fiado: contas a receber e baixa quando o cliente paga.
-- Acesso pela rede Wi-Fi (garçom no celular lançando na comanda), com senha.
-- Integrações: WhatsApp, iFood (API oficial, exige homologação), Zé Delivery (a confirmar).
+## O que ficou para depois
+- Acesso pela rede Wi-Fi (garçom no celular lançando na comanda). A tela já funciona em celular; falta abrir o servidor
+  para a rede com segurança.
+- Promoções e preço por horário; preço de atacado; produto gelado × natural.
+- Pix com QR Code na tela; nota fiscal (NFC-e); consignado de festa.
+- Integração de verdade com iFood e Zé Delivery (hoje a venda do aplicativo é lançada à mão, escolhendo o canal).
+
 ## Integrações: o que se sabe (pesquisa de 01/11/2026)
 - **iFood**: API oficial e gratuita (developer.ifood.com.br). Exige conta de desenvolvedor com CNPJ (CPF não serve).
   Uma página antiga do portal também cita CNAE de tecnologia (a confirmar). O e-mail tem de ser diferente do usado no

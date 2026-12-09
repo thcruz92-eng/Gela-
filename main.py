@@ -3,7 +3,9 @@
 Uso:  python main.py [--porta 8765] [--dados PASTA] [--sem-janela]
 """
 import argparse
+import datetime
 import os
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -17,8 +19,8 @@ from gelae.servidor import criar_servidor
 
 def ja_rodando(url):
     try:
-        with urllib.request.urlopen(url + "api/painel", timeout=1.5) as r:
-            return r.status == 200
+        with urllib.request.urlopen(url + "api/sessao", timeout=1.5) as r:
+            return r.status == 200 and b"primeiro_acesso" in r.read()
     except OSError:
         return False
 
@@ -41,6 +43,53 @@ def abrir_janela(url, dados):
                           "--disable-features=Translate", f"--user-data-dir={os.path.join(dados, 'janela')}"])
     else:
         webbrowser.open(url)
+
+
+def restaurar_se_pedido(dados):
+    """Se o dono enviou uma cópia para restaurar (Ajustes), troca o banco agora. O atual fica guardado."""
+    novo = os.path.join(dados, "restaurar.db")
+    if not os.path.isfile(novo):
+        return
+    atual = os.path.join(dados, "gelae.db")
+    copias = os.path.join(dados, "copias")
+    os.makedirs(copias, exist_ok=True)
+    carimbo = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    try:
+        if os.path.isfile(atual):
+            # Junta o que estiver pendente no arquivo principal antes de guardar.
+            con = sqlite3.connect(atual)
+            con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            con.close()
+            os.replace(atual, os.path.join(copias, f"antes-de-restaurar-{carimbo}.db"))
+        for resto in (atual + "-wal", atual + "-shm"):
+            if os.path.isfile(resto):
+                os.remove(resto)
+        os.replace(novo, atual)
+        print("Cópia restaurada. O banco anterior ficou em", copias)
+    except (OSError, sqlite3.Error) as e:
+        print("Aviso: não consegui restaurar a cópia:", e, file=sys.stderr)
+
+
+def copiar_de_tempos_em_tempos(db, dados):
+    """Cópia de segurança ao abrir e a cada hora (só grava se a última tem mais de 12 h).
+    Se houver pasta da segunda cópia (pen drive) e ela estiver acessível, grava lá também."""
+    def rodar():
+        try:
+            feita = db.backup_automatico(os.path.join(dados, "copias"))
+            if feita:
+                print("Cópia automática:", feita)
+        except Exception as e:  # noqa: BLE001
+            print("Aviso: cópia automática falhou:", e, file=sys.stderr)
+        try:
+            pasta = db.valor("SELECT valor FROM config WHERE chave = 'pasta_copia'")
+            if pasta:
+                db.backup_automatico(pasta, manter=15)
+        except Exception:  # noqa: BLE001
+            pass  # pen drive fora do computador: tenta de novo na próxima hora
+        t = threading.Timer(3600, rodar)
+        t.daemon = True
+        t.start()
+    rodar()
 
 
 def mensagem(texto):
@@ -72,11 +121,9 @@ def main():
         log = open(os.path.join(dados, "gelae.log"), "a", encoding="utf-8", buffering=1)
         sys.stdout = sys.stderr = log
 
+    restaurar_se_pedido(dados)
     db = Banco(os.path.join(dados, "gelae.db"))
-    try:
-        db.backup_automatico(os.path.join(dados, "copias"))
-    except OSError as e:
-        print("Aviso: cópia automática falhou:", e, file=sys.stderr)
+    copiar_de_tempos_em_tempos(db, dados)
 
     try:
         srv = criar_servidor(db, args.porta)
